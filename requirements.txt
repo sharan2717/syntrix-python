@@ -1,0 +1,12 @@
+fastapi>=0.115,<1
+uvicorn[standard]
+sqlalchemy>=2,<3
+psycopg[binary]>=3
+alembic
+python-dotenv
+MetaTrader5; sys_platform=="win32"
+pytest
+httpx
+tzdata
+ruff
+Pillow>=11.3
