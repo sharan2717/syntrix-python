@@ -13,7 +13,7 @@ from fastapi import (
     Query,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from sqlalchemy import select, func
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DB
@@ -156,6 +156,11 @@ def cursor(db, slug):
 
 def status():
     return {**health, "quotes": feed.quotes.copy(), "server_time": iso(time.time())}
+
+
+@app.get("/ping", response_class=PlainTextResponse)
+def ping() -> str:
+    return "pong"
 
 
 @app.get("/health")

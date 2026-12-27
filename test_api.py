@@ -22,6 +22,13 @@ def client(tmp_path, monkeypatch):
 w = "/api/v1/workspaces/owner"
 
 
+def test_ping():
+    response = TestClient(main.app).get("/ping")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.content == b"pong"
+
+
 def test_flow(client):
     c = client
     b = c.get("/api/v1/market/EURUSD/candles").json()[-2]
