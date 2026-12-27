@@ -686,3 +686,9 @@ async def stream(ws: WebSocket, slug: str):
         pass
     except SQLAlchemyError:
         await ws.close(1013)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("API_PORT", "5001")), workers=1)

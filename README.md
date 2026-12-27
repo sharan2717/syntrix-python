@@ -13,10 +13,10 @@ Run with a local mock database first. Confirm DATABASE_URL points to the intende
 ```powershell
 .\.venv\Scripts\python -m alembic upgrade head
 .\.venv\Scripts\python db.py
-.\.venv\Scripts\python -m uvicorn main:app --host 127.0.0.1 --port 5012 --workers 1
+.\.venv\Scripts\python main.py
 ```
 
-Open http://127.0.0.1:5012/ready and /docs. Keep one process, without reload. Run tests in a second terminal with `.\.venv\Scripts\python -m pytest -q`. Browser tests launch a separate temporary database. The fixed synthetic price generator is in feed.py. The current mock candle varies with time. See API_CONTRACT.md and STRATEGY.md.
+Open http://127.0.0.1:5001/ready and /docs. Keep one process, without reload. Run tests in a second terminal with `.\.venv\Scripts\python -m pytest -q`. Browser tests launch a separate temporary database. The fixed synthetic price generator is in feed.py. The current mock candle varies with time. See API_CONTRACT.md and STRATEGY.md.
 
 ## Supabase and JustMarkets
 
@@ -26,7 +26,7 @@ Log into the intended local terminal before setting MARKET_DATA_MODE=mt5. Verify
 
 ## Operations
 
-Port 5012 keeps the local preview separate from the existing ngrok tunnel on 5001. Starting on port 5001 while that tunnel is active exposes all three workspaces, account-derived estimates and journal mutations without login. Only do this after authorizing public access. Use the actual frontend origin in FRONTEND_ORIGINS. CORS does not secure these records. Verify HTTPS health and WSS heartbeat from the public frontend after an authorized rollout. Check market-data sharing rights before showing broker data to others.
+The Python launcher reads API_PORT from the environment or .env and defaults to 5001. If you invoke Uvicorn directly, pass `--host 127.0.0.1 --port 5001 --workers 1`. An active ngrok tunnel forwarding to this port exposes all three workspaces, account-derived estimates and journal mutations without login. Only do this after authorizing public access. Use the actual frontend origin in FRONTEND_ORIGINS. CORS does not secure these records. Verify HTTPS health and WSS heartbeat from the public frontend after an authorized rollout. Check market-data sharing rights before showing broker data to others.
 
 After reboot, check terminal login, connectivity, system clock, sleep settings, database and worker health. Keep the PC awake. A browser can be closed while the worker runs. Offline time is recoverable only within available history. Review stale and ambiguous setups manually. Inspect rotating syntrix.log for feed or transaction errors. Reconnect after database recovery and confirm the event timeline. Monitor storage and keep encrypted backups of the private schema, including alembic_version. Restore a backup into an isolated project first, verify workspace counts and event sequence, then point the stopped backend to the restored database. CSV exports alone cannot restore checkpoints.
 
