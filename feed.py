@@ -59,6 +59,11 @@ class Feed:
         self.mode = os.getenv("MARKET_DATA_MODE", "mock")
         if self.mode not in ("mt5", "mock"):
             raise ValueError("Invalid market mode")
+        self.offset = (
+            int(os.getenv("MT5_UTC_OFFSET_MINUTES", "0")) * 60
+            if self.mode == "mt5"
+            else 0
+        )
         self.bars = {}
         self.minute_bars = {}
         self.quotes = {}
@@ -105,9 +110,9 @@ class Feed:
             raise LookupError
         fresh = [
             Bar(
-                int(r["time"]),
+                int(r["time"]) - self.offset,
                 *[dec(r[x]) for x in ("open", "high", "low", "close")],
-                int(r["time"]) + seconds <= min(stamp, now),
+                int(r["time"]) - self.offset + seconds <= min(stamp, now),
                 seconds,
             )
             for r in rates
@@ -139,27 +144,30 @@ class Feed:
                             raise LookupError
                         meta = m.symbol_info(sym)
                         q = m.symbol_info_tick(sym)
+                        now = int(time.time())
+                        start = now // 900 * 900
                         digits = meta.digits
                         size = meta.trade_tick_size
-                        bid, ask, stamp = dec(q.bid), dec(q.ask), q.time
+                        bid, ask, stamp = dec(q.bid), dec(q.ask), q.time - self.offset
                         if meta.chart_mode != 0:
                             raise LookupError
                         cursor = self.ticks.get(k, [])
                         rows = m.copy_ticks_range(
                             sym,
                             utc(
-                                max(
+                                self.offset
+                                + max(
                                     start - 900,
                                     cursor[-1][0] - 1 if cursor else start - 900,
                                 )
                             ),
-                            utc(now + 1),
+                            utc(now + 1 + self.offset),
                             m.COPY_TICKS_ALL,
                         )
                         if rows is not None and len(rows):
                             batch = [
                                 (
-                                    int(x["time_msc"]) / 1000,
+                                    (int(x["time_msc"]) - self.offset * 1000) / 1000,
                                     dec(x["bid"]),
                                     dec(x["ask"]),
                                 )
@@ -204,14 +212,19 @@ class Feed:
         else:
             data = self.mt.copy_ticks_range(
                 SYMBOLS[k],
-                utc(b.t),
-                utc(min(until, b.t + b.seconds - 0.001)),
+                utc(b.t + self.offset),
+                utc(self.offset + min(until, b.t + b.seconds - 0.001)),
                 self.mt.COPY_TICKS_ALL,
             )
             if data is None:
                 return None
             rows = [
-                (int(x["time_msc"]) / 1000, dec(x["bid"]), dec(x["ask"])) for x in data
+                (
+                    (int(x["time_msc"]) - self.offset * 1000) / 1000,
+                    dec(x["bid"]),
+                    dec(x["ask"]),
+                )
+                for x in data
             ]
         if not rows or any(min(x[1:]) <= 0 for x in rows):
             return None

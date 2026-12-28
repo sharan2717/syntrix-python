@@ -37,3 +37,7 @@ No public deployment or real transaction is required for testing.
 Owner, Ajith and Malai can each record trades. Run Alembic upgrade head to enable v2 before starting the updated service. Back up the database first. The journal_images table stores JPEGs by entry ID. Include this table in backups. The owner risk endpoint remains separate. Screenshots are accessible to anyone who knows the relevant workspace URL.
 
 Asterix adds a separate M1 strategy version. Run the idempotent db.py seed after upgrading an existing database. Earlier setups default to M15.
+
+### MT5 clock
+
+Set MT5_UTC_OFFSET_MINUTES to the signed difference between the raw MT5 tick timestamp and UTC in minutes. Leave it at 0 for UTC feeds. A broker clock two hours ahead requires 120. Verify against actively changing quotes after broker clock changes and restart after editing. The offset is fixed across replay history. Avoid replay across an offset change without checking the timestamps.

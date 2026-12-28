@@ -31,7 +31,6 @@ engine = sa.create_engine(
             pool_timeout=5,
             connect_args={
                 "connect_timeout": 5,
-                "options": "-csearch_path=syntrix",
                 "sslmode": os.getenv("PGSSLMODE", "require"),
             },
         )
@@ -39,6 +38,15 @@ engine = sa.create_engine(
         else {}
     ),
 )
+
+
+if pg:
+    # Poolers may discard startup options. Keep every transaction out of public.
+    @sa.event.listens_for(engine, "begin")
+    def set_private_schema(conn):
+        conn.exec_driver_sql("SET LOCAL search_path TO syntrix")
+
+
 Session = sessionmaker(engine, expire_on_commit=False)
 
 
