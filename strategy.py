@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal as D
 
 PERIODS = {"M15": 900, "M1": 60}
-FINAL = {"INVALIDATED", "EXPIRED", "CANCELLED", "MANUALLY_ENTERED"}
+FINAL = {"INVALIDATED", "EXPIRED", "CANCELLED", "MANUALLY_ENTERED", "DELETED"}
 
 
 @dataclass(frozen=True)

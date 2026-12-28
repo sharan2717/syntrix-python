@@ -291,3 +291,59 @@ def test_asterix_api(client):
         ).status_code
         == 422
     )
+
+
+@pytest.mark.parametrize("slug", ["owner", "friend1", "friend2"])
+def test_delete(client, slug):
+    base = "/api/v1/workspaces/" + slug
+    other = "/api/v1/workspaces/" + ("friend1" if slug == "owner" else "owner")
+    bar = client.get("/api/v1/market/EURUSD/candles").json()[-2]
+    for history in (True, False):
+        setup = client.post(
+            base + "/setups",
+            json=dict(
+                symbol="EURUSD", direction="BUY", reference_open_at=iso(bar["time"])
+            ),
+        ).json()
+        path = "/setups/" + setup["id"]
+        if history:
+            assert client.post(base + path + "/cancel").status_code == 200
+        else:
+            assert client.post(base + path + "/start").status_code == 200
+        assert client.delete(other + path).status_code == 404
+        assert client.delete(base + path).status_code == 200
+        monitor.poll()
+        assert client.get(base + path).status_code == 404
+        assert client.get(base + path + "/events").status_code == 404
+        assert client.get(base + "/snapshot").json()["setups"] == []
+        assert client.get(base + "/analytics").json()["total"] == 0
+        assert setup["id"] not in client.get(base + "/monitoring-export").text
+    trade = client.post(
+        base + "/journal",
+        json=dict(
+            symbol="EURUSD",
+            direction="BUY",
+            entry_at=iso(time.time() - 120),
+            price="1",
+            volume=".1",
+            currency="USD",
+        ),
+    ).json()
+    path = "/journal/" + trade["id"]
+    assert client.delete(other + path).status_code == 404
+    assert client.delete(base + path).status_code == 200
+    assert client.delete(base + path).status_code == 404
+    assert client.get(base + "/journal").json() == []
+    assert "EURUSD" not in client.get(base + "/journal/export").text
+
+
+def test_preferences_fallback(client):
+    path = w + "/preferences"
+    for method, zone in (("POST", "Etc/GMT+5"), ("PATCH", "Asia/Kolkata")):
+        values = {"timezone": zone, "default_spread": "0.01"}
+        response = client.request(method, path, json=values)
+        assert response.status_code == 200
+        assert client.get(path).json() == values
+        assert client.get(w + "/snapshot").json()["preferences"] == values
+    assert client.post(path, json={"timezone": "Invalid/Zone"}).status_code == 422
+    assert client.get(path).json() == values

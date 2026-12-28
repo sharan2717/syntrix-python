@@ -86,7 +86,7 @@ origins = os.getenv(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Idempotency-Key", "ngrok-skip-browser-warning"],
 )
 A = "/api/v1"
@@ -128,7 +128,12 @@ def owner(slug):
 
 def find(db, slug, id, cls=Setup):
     row = db.get(cls, id)
-    if not row or row.workspace != slug:
+    if (
+        not row
+        or row.workspace != slug
+        or (cls is Setup and row.state == "DELETED")
+        or (cls is Journal and row.status == "DELETED")
+    ):
         raise HTTPException(404, "Unknown record")
     return row
 
@@ -226,6 +231,7 @@ class Preferences(Strict):
     default_spread: D = Field(D(0), ge=0)
 
 
+@app.post(W + "/preferences")
 @app.patch(W + "/preferences")
 def saveprefs(slug: str, p: Preferences, db: DB = dep):
     try:
@@ -234,6 +240,10 @@ def saveprefs(slug: str, p: Preferences, db: DB = dep):
         raise ValueError("Unknown timezone")
     db.get(Pref, slug).data = p.model_dump(mode="json")
     return prefs(slug, db)
+
+
+def visible_setups(slug):
+    return select(Setup).where(Setup.workspace == slug, Setup.state != "DELETED")
 
 
 @app.get(S)
@@ -245,7 +255,7 @@ def setups(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    q = select(Setup).where(Setup.workspace == slug)
+    q = visible_setups(slug)
     if symbol:
         q = q.where(Setup.symbol == symbol)
     if state:
@@ -350,6 +360,17 @@ def change(slug: str, id: str, p: Edit, db: DB = dep):
         return audit(db, x, "SETTINGS")
 
 
+@app.delete(S + "/{id}")
+def delete_setup(slug: str, id: str, db: DB = dep):
+    with lock:
+        row = find(db, slug, id)
+        row.state = "DELETED"
+        row.revision += 1
+        record(db, row, "DELETED")
+        audit(db, row, "DELETE_SETUP")
+        return {"deleted": id}
+
+
 @app.post(S + "/{id}/cancel")
 def cancel(slug: str, id: str, db: DB = dep):
     with lock:
@@ -386,7 +407,7 @@ def events(
 
 @app.get(W + "/analytics")
 def analytics(slug: str, db: DB = dep):
-    rows = list(db.scalars(select(Setup).where(Setup.workspace == slug)))
+    rows = list(db.scalars(visible_setups(slug)))
     durations = [
         stamp(x.confirmed_at)
         - stamp(x.reference_open_at)
@@ -417,9 +438,7 @@ def monitoring_csv(slug: str, db: DB = dep):
     cols = "id symbol timeframe direction state reason reference_open_at effective_sl cl effective_tp expires_at confirmed_at reset_count".split()
     w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
     w.writeheader()
-    for row in db.scalars(
-        select(Setup).where(Setup.workspace == slug).order_by(Setup.created_at.desc())
-    ):
+    for row in db.scalars(visible_setups(slug).order_by(Setup.created_at.desc())):
         w.writerow({**out(row), "timeframe": row.config.get("timeframe", "M15")})
     return Response(
         f.getvalue(),
@@ -510,6 +529,16 @@ def entry(slug: str, p: Entry, db: DB = dep, key: str | None = idkey):
         return audit(db, x, "ENTRY", key)
 
 
+@app.delete(J + "/{id}")
+def delete_journal(slug: str, id: str, db: DB = dep):
+    with lock:
+        row = find(db, slug, id, Journal)
+        row.status = "DELETED"
+        row.revision += 1
+        audit(db, row, "DELETE_JOURNAL")
+        return {"deleted": id}
+
+
 @app.patch(J + "/{id}")
 def correction(slug: str, id: str, p: Correction, db: DB = dep):
     x = find(db, slug, id, Journal)
@@ -566,7 +595,7 @@ def screenshot(slug: str, id: str, db: DB = dep):
 def records(db, slug):
     return (
         select(Journal)
-        .where(Journal.workspace == slug)
+        .where(Journal.workspace == slug, Journal.status != "DELETED")
         .order_by(Journal.entry_at.desc())
     )
 
@@ -696,4 +725,6 @@ async def stream(ws: WebSocket, slug: str):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("API_PORT", "5001")), workers=1)
+    uvicorn.run(
+        app, host="127.0.0.1", port=int(os.getenv("API_PORT", "5001")), workers=1
+    )
